@@ -176,7 +176,7 @@ public static class KingdeeConfig
 
     private static Dictionary<string, string> Parse(string json, string path)
     {
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> values = [with(StringComparer.OrdinalIgnoreCase)];
         try
         {
             using JsonDocument document = JsonDocument.Parse(json, DocumentOptions);

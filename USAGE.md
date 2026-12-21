@@ -1,4 +1,4 @@
-# Kingdee.CDP.WebApi.SDK 使用文档
+# KingdeeClient.SDK 使用文档
 
 基于 .NET 11、`HttpClient` / `SocketsHttpHandler` 与 `System.Text.Json` 重写的金蝶云 WebApi SDK，兼容官方 SDK 调用方式，并提供现代 `Task` 异步接口。
 
@@ -26,7 +26,7 @@
 
 ```xml
 <ItemGroup>
-  <ProjectReference Include="..\..\new\Kingdee.CDP.WebApi.SDK.csproj" />
+  <ProjectReference Include="..\..\new\KingdeeClient.SDK.csproj" />
 </ItemGroup>
 ```
 
@@ -47,7 +47,7 @@ SDK 使用 JSON 文件替代传统 `App.config`，默认读取应用输出目录
 - 文件修改后自动重新加载，也可调用 `KingdeeConfig.Reload()` 手动刷新；
 - 自定义路径：`KingdeeConfig.FilePath = "D:/config/k3cloud.json"`，或设置环境变量 `KINGDEE_CONFIG_PATH`。
 
-`new K3CloudApi()` / `new ApiClient()` 无参构造时会自动从 JSON 配置读取服务器地址、默认超时和认证信息：
+`new KingdeeClient()` / `new ApiClient()` 无参构造时会自动从 JSON 配置读取服务器地址、默认超时和认证信息：
 
 ```json
 {
@@ -85,7 +85,7 @@ SDK 使用 JSON 文件替代传统 `App.config`，默认读取应用输出目录
 ### 方式一：读取 JSON 配置
 
 ```csharp
-using var api = new K3CloudApi();
+using var api = new KingdeeClient();
 // 自动使用 appsettings.json 中的 ServerUrl 和认证信息
 string? result = await api.ViewAsync("BD_Form", """{"CreateOrgId":0,"Number":""}""");
 ```
@@ -93,7 +93,7 @@ string? result = await api.ViewAsync("BD_Form", """{"CreateOrgId":0,"Number":""}
 ### 方式二：代码显式初始化
 
 ```csharp
-using var api = new K3CloudApi("https://your-k3cloud-host/k3cloud/");
+using var api = new KingdeeClient("https://your-k3cloud-host/k3cloud/");
 api.InitClient(
     acctID: "账套ID",
     appID: "your-app-id",
@@ -103,7 +103,7 @@ api.InitClient(
     orgNum: "");
 
 // 或者仅设置服务地址与超时（秒）
-using var api2 = new K3CloudApi("https://your-k3cloud-host/k3cloud/", timeout: 60);
+using var api2 = new KingdeeClient("https://your-k3cloud-host/k3cloud/", timeout: 60);
 ```
 
 ## 登录与认证
@@ -128,7 +128,7 @@ bool loggedOut = await api.LogoutAsync();
 
 ### 1. 强类型业务接口
 
-`K3CloudApi` 提供官方全部 27 个业务方法，同步方法保留原名，异步方法以 `Async` 结尾：
+`KingdeeClient` 提供官方全部 27 个业务方法，同步方法保留原名，异步方法以 `Async` 结尾：
 
 ```csharp
 string? saveJson = await api.SaveAsync("SAL_SaleOrder", orderJson);
@@ -359,8 +359,8 @@ public class MyService
 
     public async Task QueryAsync()
     {
-        using var api = new K3CloudApi(_httpClientFactory); // 默认命名客户端 "Kingdee.CDP.WebApi.SDK"
-        // using var api2 = new K3CloudApi(_httpClientFactory, serverUrl, "my-named-client");
+        using var api = new KingdeeClient(_httpClientFactory); // 默认命名客户端 "KingdeeClient.SDK"
+        // using var api2 = new KingdeeClient(_httpClientFactory, serverUrl, "my-named-client");
         string? raw = await api.BillQueryAsync("{\"FormId\":\"SAL_SaleOrder\",\"FieldKeys\":\"FBillNo\"}");
     }
 }
@@ -386,7 +386,7 @@ using var api = new ApiClient(myHandler, "https://your-k3cloud-host/k3cloud/");
 
 ```powershell
 # 运行全部测试
-dotnet test tests/Kingdee.CDP.WebApi.SDK.Tests
+dotnet test tests/KingdeeClient.SDK.Tests
 
 # 运行查询示例
 dotnet run --project examples/KingdeeQueryDemo

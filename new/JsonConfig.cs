@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -34,10 +33,10 @@ internal static class JsonConfig
         return options;
     }
 
-    /// <summary>使用 Utf8JsonWriter 构建紧凑 JSON（一次分配，避免 JObject 中间对象）。</summary>
+    /// <summary>使用 Utf8JsonWriter 构建紧凑 JSON（池化缓冲区 + 一次结果拷贝，避免中间对象）。</summary>
     internal static byte[] WriteJsonBytes<TState>(TState state, Action<Utf8JsonWriter, TState> write, int initialCapacity = 256)
     {
-        var buffer = new ArrayBufferWriter<byte>(initialCapacity);
+        using var buffer = new PooledBufferWriter(initialCapacity);
         using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
         {
             write(writer, state);

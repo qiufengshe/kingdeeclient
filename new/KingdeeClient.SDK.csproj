@@ -4,7 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>KingdeeClient.SDK</AssemblyName>
     <RootNamespace>Kingdee.CDP.WebApi.SDK</RootNamespace>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>15.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

@@ -20,7 +20,7 @@ public class ApiServiceRequest : ApiRequest
         : base(serverUrl, async, encoder, cookies)
     {
         ServiceName = servicename;
-        Parameters = parameters is null ? [] : [.. parameters];
+        Parameters = parameters is null ? [] : [with(capacity: parameters.Length), .. parameters];
         _serviceUri = new Uri(new Uri(serverUrl), async ? $"a\\{servicename}.common.kdsvc" : $"{servicename}.common.kdsvc");
     }
 
