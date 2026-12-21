@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <AssemblyName>Kingdee.CDP.WebApi.SDK</AssemblyName>
+    <AssemblyName>KingdeeClient.SDK</AssemblyName>
     <RootNamespace>Kingdee.CDP.WebApi.SDK</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -13,7 +13,7 @@
     <FileVersion>11.0.0.0</FileVersion>
     <Authors>Kingdee</Authors>
     <Company>Kingdee</Company>
-    <Product>Kingdee.CDP.WebApi.SDK</Product>
+    <Product>KingdeeClient.SDK</Product>
     <Description>Kingdee Cloud WebApi SDK (.NET 11, HttpClient based, async first).</Description>
     <EnableWriteXorExecute>false</EnableWriteXorExecute>
   </PropertyGroup>

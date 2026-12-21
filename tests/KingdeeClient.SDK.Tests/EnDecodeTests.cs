@@ -68,7 +68,7 @@ public class EnDecodeTests
     [Fact]
     public void ByteToHexStr_Works()
     {
-        Assert.Equal("0AFF", EnDecode.ByteToHexStr(new byte[] { 0x0a, 0xff }));
+        Assert.Equal("0AFF", EnDecode.ByteToHexStr([0x0a, 0xff]));
     }
 
     [Fact]

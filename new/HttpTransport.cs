@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -18,11 +17,6 @@ namespace Kingdee.CDP.WebApi.SDK;
 internal sealed class HttpTransport : IDisposable
 {
     private static readonly Lazy<SocketsHttpHandler> SharedHandler = new(CreateSharedHandler, LazyThreadSafetyMode.ExecutionAndPublication);
-
-    private sealed class AuthState
-    {
-        public HeaderContainer Headers { get; init; } = null!;
-    }
 
     /// <summary>
     /// 包装共享的 SocketsHttpHandler（UseCookies=false），按 ApiClient 实例隔离 CookieContainer，
@@ -100,7 +94,7 @@ internal sealed class HttpTransport : IDisposable
     }
 
     private readonly HttpClient _httpClient;
-    private AuthState? _auth;
+    private HeaderContainer? _auth;
     private bool _disposed;
 
     /// <summary>默认单例模式：所有默认构造的 ApiClient 共享同一个 SocketsHttpHandler 连接池。</summary>
@@ -207,35 +201,12 @@ internal sealed class HttpTransport : IDisposable
     internal void InitAuthInfo(string acctID, string appID, string appSec,
                                string userName, int lcid = 2052, string? orgNum = null)
     {
-        string xApiClientID = string.Empty;
-        string xApiSec = string.Empty;
-        int underscore = appID.IndexOf('_');
-        if (underscore > -1)
-        {
-            xApiClientID = appID[..underscore];
-            xApiSec = EnDecode.DecryptAppSecret(appID[(underscore + 1)..]);
-        }
-
-        var headers = new HeaderContainer
-        {
-            XApiClientID = xApiClientID,
-            XApiSec = xApiSec,
-            XKDAppKey = appID,
-            XKDAppSec = appSec,
-            XKDAcctID = acctID,
-            XKDLCID = lcid.ToString(CultureInfo.InvariantCulture),
-            XKDUserName = userName,
-            XKDOrgNum = orgNum,
-        };
-        headers.PrepareStaticHeaders();
-
-        Volatile.Write(ref _auth, new AuthState { Headers = headers });
+        Volatile.Write(ref _auth, new HeaderContainer(acctID, appID, appSec, userName, lcid, orgNum));
     }
 
     private void ApplyAuth(ApiRequest request)
     {
-        AuthState? auth = Volatile.Read(ref _auth);
-        request.AuthInfor = auth?.Headers;
+        request.AuthInfor = Volatile.Read(ref _auth);
     }
 
     private void CaptureSessionId(HttpResponseMessage response)
@@ -248,14 +219,14 @@ internal sealed class HttpTransport : IDisposable
         {
             return;
         }
-        AuthState? auth = Volatile.Read(ref _auth);
+        HeaderContainer? auth = Volatile.Read(ref _auth);
         if (auth is null)
         {
             return;
         }
         foreach (string value in values)
         {
-            auth.Headers.SID = value;
+            auth.SID = value;
             break;
         }
     }
@@ -266,14 +237,7 @@ internal sealed class HttpTransport : IDisposable
 
         ApplyAuth(request);
         using HttpRequestMessage message = request.CreateRequestMessage();
-        using CancellationTokenSource cts = cancellationToken.CanBeCanceled
-            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
-            : new CancellationTokenSource();
-        if (request.TimeoutMs > 0)
-        {
-            cts.CancelAfter(request.TimeoutMs);
-        }
-
+        using CancellationTokenSource cts = CreateTimeoutCts(cancellationToken, request.TimeoutMs);
         request.AttachAbortTarget(cts);
         if (request.AbortRequested)
         {
@@ -334,14 +298,7 @@ internal sealed class HttpTransport : IDisposable
 
         ApplyAuth(request);
         using HttpRequestMessage message = request.CreateRequestMessage();
-        using CancellationTokenSource cts = cancellationToken.CanBeCanceled
-            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
-            : new CancellationTokenSource();
-        if (request.TimeoutMs > 0)
-        {
-            cts.CancelAfter(request.TimeoutMs);
-        }
-
+        using CancellationTokenSource cts = CreateTimeoutCts(cancellationToken, request.TimeoutMs);
         request.AttachAbortTarget(cts);
         if (request.AbortRequested)
         {
@@ -394,6 +351,18 @@ internal sealed class HttpTransport : IDisposable
         {
             request.DetachAbortTarget(cts);
         }
+    }
+
+    private static CancellationTokenSource CreateTimeoutCts(CancellationToken cancellationToken, int timeoutMs)
+    {
+        CancellationTokenSource cts = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
+        if (timeoutMs > 0)
+        {
+            cts.CancelAfter(timeoutMs);
+        }
+        return cts;
     }
 
     private static Exception TranslateCancellation(ApiRequest request,

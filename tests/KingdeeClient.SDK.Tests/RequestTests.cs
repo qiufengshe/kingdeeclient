@@ -20,7 +20,7 @@ public class RequestTests
             resp.Headers.TryAddWithoutValidation("kdservice-sessionid", "SID-001");
             return Task.FromResult(resp);
         });
-        using var api = new K3CloudApi(handler, BaseUrl);
+        using var api = new KingdeeClient(handler, BaseUrl);
         api.InitClient("acct1", "appkey", "appsec", "user1", 2052, "100");
 
         string? result = api.Save("BD_X", "{\"a\":1}");
@@ -64,7 +64,7 @@ public class RequestTests
     public async Task SaveAsync_ReturnsResultAndUsesSyncEndpoint()
     {
         var handler = new FakeHandler((req, body, ct) => Task.FromResult(JsonResponse("{\"ok\":true}")));
-        using var api = new K3CloudApi(handler, BaseUrl);
+        using var api = new KingdeeClient(handler, BaseUrl);
 
         string? result = await api.SaveAsync("BD_X", "{}");
         Assert.Equal("{\"ok\":true}", result);

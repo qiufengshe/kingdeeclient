@@ -38,7 +38,7 @@ if (string.IsNullOrWhiteSpace(serverUrl) || string.IsNullOrWhiteSpace(appId) || 
 int lcid = int.TryParse(KingdeeConfig.Get("X-KDApi-LCID"), out int parsedLcid) ? parsedLcid : 2052;
 
 // 默认构造函数读取 JSON 配置：ServerUrl、超时与认证头（X-Kd-Appkey / X-Kd-Appdata / X-Kd-Signature）
-using var api = new K3CloudApi();
+using var api = new KingdeeClient();
 
 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 

@@ -5,30 +5,30 @@ using System.Threading.Tasks;
 
 namespace Kingdee.CDP.WebApi.SDK;
 
-public class K3CloudApi : ApiClient
+public class KingdeeClient : ApiClient
 {
     private const string ServiceName = "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.";
 
-    public K3CloudApi()
+    public KingdeeClient()
     {
     }
 
-    public K3CloudApi(string serverUrl)
+    public KingdeeClient(string serverUrl)
         : base(serverUrl)
     {
     }
 
-    public K3CloudApi(string serverUrl, int timeout)
+    public KingdeeClient(string serverUrl, int timeout)
         : base(serverUrl, timeout)
     {
     }
 
-    public K3CloudApi(HttpMessageHandler httpMessageHandler, string? serverUrl)
+    public KingdeeClient(HttpMessageHandler httpMessageHandler, string? serverUrl)
         : base(httpMessageHandler, serverUrl)
     {
     }
 
-    public K3CloudApi(IHttpClientFactory httpClientFactory, string? serverUrl = null, string? httpClientName = null)
+    public KingdeeClient(IHttpClientFactory httpClientFactory, string? serverUrl = null, string? httpClientName = null)
         : base(httpClientFactory, serverUrl, httpClientName)
     {
     }

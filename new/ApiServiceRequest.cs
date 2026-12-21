@@ -35,20 +35,23 @@ public class ApiServiceRequest : ApiRequest
         return Encoder.CodePage == 65001 ? utf8 : Encoder.GetBytes(Encoding.UTF8.GetString(utf8));
     }
 
-    private byte[] BuildJsonBytes()
+    protected virtual byte[] BuildJsonBytes()
     {
         // 直接序列化为 UTF-8 字节并写入 JSON 字符串，避免 parameters 的 UTF-16 中转分配。
         byte[] parameters = JsonSerializer.SerializeToUtf8Bytes(Parameters, JsonConfig.Options);
-        return JsonConfig.WriteJsonBytes(writer =>
-        {
-            writer.WriteStartObject();
-            writer.WriteNumber("format", 1);
-            writer.WriteString("useragent", "ApiClient");
-            writer.WriteString("rid", RequestId);
-            writer.WriteString("parameters", parameters);
-            writer.WriteString("timestamp", DateTime.Now);
-            writer.WriteString("v", Version);
-            writer.WriteEndObject();
-        }, parameters.Length + 256);
+        return JsonConfig.WriteJsonBytes(
+            (RequestId, Version, parameters),
+            static (writer, state) =>
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("format", 1);
+                writer.WriteString("useragent", "ApiClient");
+                writer.WriteString("rid", state.RequestId);
+                writer.WriteString("parameters", state.parameters);
+                writer.WriteString("timestamp", DateTime.Now);
+                writer.WriteString("v", state.Version);
+                writer.WriteEndObject();
+            },
+            parameters.Length + 256);
     }
 }

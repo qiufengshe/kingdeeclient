@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -36,17 +35,12 @@ internal static class JsonConfig
     }
 
     /// <summary>使用 Utf8JsonWriter 构建紧凑 JSON（一次分配，避免 JObject 中间对象）。</summary>
-    internal static string WriteJson(Action<Utf8JsonWriter> write, int initialCapacity = 256)
-    {
-        return Encoding.UTF8.GetString(WriteJsonBytes(write, initialCapacity));
-    }
-
-    internal static byte[] WriteJsonBytes(Action<Utf8JsonWriter> write, int initialCapacity = 256)
+    internal static byte[] WriteJsonBytes<TState>(TState state, Action<Utf8JsonWriter, TState> write, int initialCapacity = 256)
     {
         var buffer = new ArrayBufferWriter<byte>(initialCapacity);
         using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
         {
-            write(writer);
+            write(writer, state);
             writer.Flush();
         }
         return buffer.WrittenSpan.ToArray();

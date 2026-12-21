@@ -6,32 +6,17 @@ using System.Threading;
 
 namespace Kingdee.CDP.WebApi.SDK;
 
-internal class HeaderContainer
+internal sealed class HeaderContainer
 {
-    private string? cachedAppKey;
-    private string? cachedAppData;
-    private string? cachedAppSignature;
+    private const string ApiAuthVersion = "2.0";
+    private const string SignHeaders = "x-api-timestamp,x-api-nonce";
+
+    private readonly string? _xApiClientID;
+    private readonly string? _xApiSec;
+    private readonly string _appKey;
+    private readonly string _appDataBase64;
+    private readonly string _appSignature;
     private string? _sid;
-
-    public string? XApiAuthVersion { get; set; }
-
-    public string? XApiClientID { get; set; }
-
-    public string? XApiSec { get; set; }
-
-    public string? XApiSignHeaders { get; set; }
-
-    public string? XKDAppKey { get; set; }
-
-    public string? XKDAppSec { get; set; }
-
-    public string? XKDAcctID { get; set; }
-
-    public string? XKDLCID { get; set; }
-
-    public string? XKDUserName { get; set; }
-
-    public string? XKDOrgNum { get; set; }
 
     public string? SID
     {
@@ -39,63 +24,52 @@ internal class HeaderContainer
         set => Volatile.Write(ref _sid, value);
     }
 
-    public HeaderContainer()
+    public HeaderContainer(string acctID, string appID, string appSec, string userName, int lcid, string? orgNum)
     {
-        XApiAuthVersion = "V2.0";
-        XApiSignHeaders = "x-api-timestamp,x-api-nonce";
-    }
+        if (appID.IndexOf('_') is int underscore and > -1)
+        {
+            _xApiClientID = appID[..underscore];
+            _xApiSec = EnDecode.DecryptAppSecret(appID[(underscore + 1)..]);
+        }
+        else
+        {
+            _xApiClientID = string.Empty;
+            _xApiSec = string.Empty;
+        }
 
-    /// <summary>预计算所有请求都相同的 X-Kd-* 头（Appdata / Signature），避免每次请求重复计算。</summary>
-    internal void PrepareStaticHeaders()
-    {
-        string appKey = XKDAppKey ?? string.Empty;
-        string appData = $"{XKDAcctID},{XKDUserName},{XKDLCID},{XKDOrgNum}";
-        cachedAppKey = appKey;
-        cachedAppData = Convert.ToBase64String(Encoding.UTF8.GetBytes(appData));
-        cachedAppSignature = EnDecode.HmacSHA256(appKey + appData, XKDAppSec ?? string.Empty, Encoding.UTF8, isHex: true);
+        _appKey = appID;
+        string appData = $"{acctID},{userName},{lcid.ToString(CultureInfo.InvariantCulture)},{orgNum}";
+        _appDataBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(appData));
+        _appSignature = EnDecode.HmacSHA256(appID + appData, appSec, Encoding.UTF8, isHex: true);
     }
 
     internal void ApplyHeaders(HttpRequestMessage message, Uri uri)
     {
-        if (!string.IsNullOrWhiteSpace(XApiClientID))
+        if (!string.IsNullOrWhiteSpace(_xApiClientID))
         {
             string nonce = Guid.NewGuid().ToString("N");
-            string timestampText = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
-            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_ClientID, XApiClientID);
-            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Auth_Version, "2.0");
-            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Signheaders, XApiSignHeaders ?? string.Empty);
+            string timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_ClientID, _xApiClientID);
+            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Auth_Version, ApiAuthVersion);
+            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Signheaders, SignHeaders);
             message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Nonce, nonce);
-            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Timestamp, timestampText);
-            string signMessage = $"POST\n{EnDecode.UrlEncodeWithUpperCode(uri.PathAndQuery, Encoding.ASCII)}\n\nx-api-nonce:{nonce}\nx-api-timestamp:{timestampText}\n";
+            message.Headers.TryAddWithoutValidation(ConstDefine.X_Api_Timestamp, timestamp);
+            string signMessage = $"POST\n{EnDecode.UrlEncodeWithUpperCode(uri.PathAndQuery, Encoding.ASCII)}\n\nx-api-nonce:{nonce}\nx-api-timestamp:{timestamp}\n";
             message.Headers.TryAddWithoutValidation(
                 ConstDefine.X_Api_Signature,
-                EnDecode.HmacSHA256(signMessage, XApiSec ?? string.Empty, Encoding.ASCII, isHex: true));
+                EnDecode.HmacSHA256(signMessage, _xApiSec ?? string.Empty, Encoding.ASCII, isHex: true));
         }
 
-        string appKeyValue = XKDAppKey ?? string.Empty;
-        string appDataBase64;
-        string signature;
-        if (cachedAppData is not null && cachedAppSignature is not null && cachedAppKey == appKeyValue)
+        if (_appKey.Length != 0)
         {
-            appDataBase64 = cachedAppData;
-            signature = cachedAppSignature;
+            message.Headers.TryAddWithoutValidation(ConstDefine.X_KD_AppKey, _appKey);
         }
-        else
+        message.Headers.TryAddWithoutValidation(ConstDefine.X_KD_AppData, _appDataBase64);
+        message.Headers.TryAddWithoutValidation(ConstDefine.X_KD_Signature, _appSignature);
+        string? sid = SID;
+        if (!string.IsNullOrWhiteSpace(sid))
         {
-            string appData = $"{XKDAcctID},{XKDUserName},{XKDLCID},{XKDOrgNum}";
-            appDataBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(appData));
-            signature = EnDecode.HmacSHA256(appKeyValue + appData, XKDAppSec ?? string.Empty, Encoding.UTF8, isHex: true);
-        }
-
-        if (appKeyValue.Length != 0)
-        {
-            message.Headers.TryAddWithoutValidation(ConstDefine.X_KD_AppKey, appKeyValue);
-        }
-        message.Headers.TryAddWithoutValidation(ConstDefine.X_KD_AppData, appDataBase64);
-        message.Headers.TryAddWithoutValidation(ConstDefine.X_KD_Signature, signature);
-        if (!string.IsNullOrWhiteSpace(SID))
-        {
-            message.Headers.TryAddWithoutValidation(ConstDefine.KDSERVICE_SESSIONID, SID);
+            message.Headers.TryAddWithoutValidation(ConstDefine.KDSERVICE_SESSIONID, sid);
         }
     }
 }

@@ -74,7 +74,7 @@ public class JsonAndEntityTests
     {
         var handler = new FakeHandler((req, body, ct) =>
             Task.FromResult(JsonResponse("[[\"a\",1,1.5,true,null]]")));
-        using var api = new K3CloudApi(handler, BaseUrl);
+        using var api = new KingdeeClient(handler, BaseUrl);
 
         var rows = api.ExecuteBillQuery("{\"FormId\":\"BD_X\"}");
         Assert.NotNull(rows);
@@ -96,7 +96,7 @@ public class JsonAndEntityTests
     [Fact]
     public void Entities_SerializeAndParse()
     {
-        var reqBody = new RequestBodyObject(new object[] { "x", 1 }).ToJson();
+        var reqBody = new RequestBodyObject(["x", 1]).ToJson();
         using (var doc = JsonDocument.Parse(reqBody))
         {
             var root = doc.RootElement;

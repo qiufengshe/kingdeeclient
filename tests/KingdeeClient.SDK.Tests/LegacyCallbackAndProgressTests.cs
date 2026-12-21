@@ -15,7 +15,7 @@ public class LegacyCallbackAndProgressTests
     public async Task LegacyExecuteAsync_InvokesSuccessCallback_AndUsesAsyncUri()
     {
         var handler = new FakeHandler((req, body, ct) => Task.FromResult(JsonResponse("{\"LoginResultType\":1}")));
-        using var api = new K3CloudApi(handler, BaseUrl);
+        using var api = new KingdeeClient(handler, BaseUrl);
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         api.ExecuteAsync<string>("Test.Svc", s => tcs.TrySetResult(s), ["p"], null, null, 0, 5);
 
@@ -32,7 +32,7 @@ public class LegacyCallbackAndProgressTests
     public async Task LegacyCallAsync_GenericSuccessAndFailureCallbacks()
     {
         var handler = new FakeHandler((req, body, ct) => Task.FromResult(JsonResponse("{\"LoginResultType\":1}")));
-        using var api = new K3CloudApi(handler, BaseUrl);
+        using var api = new KingdeeClient(handler, BaseUrl);
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var req = api.CreateRequest("Test.Svc");
         api.CallAsync<string>(req, r =>

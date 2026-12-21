@@ -1,12 +1,11 @@
 using System;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Web;
 
 namespace Kingdee.CDP.WebApi.SDK;
 
-public static partial class EnDecode
+public static class EnDecode
 {
     private static readonly byte[] DesKey = Encoding.ASCII.GetBytes("KingdeeK");
     private static readonly byte[] DefaultAppSecretPwd = Encoding.UTF8.GetBytes("0054f397c6234378b09ca7d3e5debce7");
@@ -14,9 +13,6 @@ public static partial class EnDecode
 
     private const int HmacStackKeyLimit = 256;
     private const int HmacStackMessageLimit = 1024;
-
-    [GeneratedRegex("^([0-9a-zA-Z]{32})$", RegexOptions.Compiled)]
-    private static partial Regex Base64SecretRegex { get; }
 
     private static string?[] CreateAsciiUrlTable()
     {
@@ -100,15 +96,6 @@ public static partial class EnDecode
     {
         if (bytes is null) return string.Empty;
         return Convert.ToHexString(bytes);
-    }
-
-    internal static string EncryptAppSecret(string appSecret)
-    {
-        if (Base64SecretRegex.IsMatch(appSecret))
-        {
-            return Convert.ToBase64String(XOREncode(Convert.FromBase64String(appSecret)));
-        }
-        return ROT13Encode(appSecret);
     }
 
     internal static string DecryptAppSecret(string appSecret)

@@ -62,7 +62,7 @@ public class JsonObject : IEnumerable<KeyValuePair<string, string>>
         {
             node = null;
         }
-        else if (v.GetType().IsSimpleType())
+        else if (v is string || v.GetType().IsValueType)
         {
             node = v switch
             {
@@ -122,10 +122,5 @@ public class JsonObject : IEnumerable<KeyValuePair<string, string>>
     public override string ToString()
     {
         return _object?.ToJsonString(JsonConfig.Options) ?? "{}";
-    }
-
-    internal T Deserialize<T>()
-    {
-        return Deserialize<T>(ToString());
     }
 }

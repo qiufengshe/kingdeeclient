@@ -24,10 +24,8 @@ public class ServiceException : Exception
     }
 
     public ServiceException(int code, string message, Exception? ex)
-        : base(message, ex)
+        : this(code, message, ex, 0)
     {
-        _errorCode = code;
-        _httpCode = 0;
     }
 
     internal ServiceException(int code, string message, Exception? ex, int httpCode)

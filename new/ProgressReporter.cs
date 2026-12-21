@@ -22,8 +22,10 @@ internal sealed class ProgressReporter
     internal static ProgressReporter Create(ApiClient client, ApiRequest request,
                                             ProgressChangedHandler progressCallback, int interval)
     {
-        if (interval < 0 || interval > 30) interval = 5;
-        if (interval == 0) interval = 5;
+        if (interval <= 0 || interval > 30)
+        {
+            interval = 5;
+        }
 
         var reporter = new ProgressReporter(client, request, progressCallback, interval);
         Reporters[request.RequestId] = reporter;

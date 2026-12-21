@@ -1,4 +1,3 @@
-using System;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -12,27 +11,19 @@ public class ApiQueryServiceRequest : ApiServiceRequest
     {
     }
 
-    public override string ToJsonString()
+    protected override byte[] BuildJsonBytes()
     {
-        return Encoding.UTF8.GetString(BuildJsonBytes());
-    }
-
-    internal override byte[] GetRequestBodyBytes()
-    {
-        byte[] utf8 = BuildJsonBytes();
-        return Encoder.CodePage == 65001 ? utf8 : Encoder.GetBytes(Encoding.UTF8.GetString(utf8));
-    }
-
-    private byte[] BuildJsonBytes()
-    {
-        return JsonConfig.WriteJsonBytes(writer =>
-        {
-            writer.WriteStartObject();
-            writer.WritePropertyName("parameters");
-            JsonSerializer.Serialize(writer, Parameters, JsonConfig.Options);
-            writer.WriteString("beginmethod", ConstDefine.BEGINMETHOD_Method);
-            writer.WriteString("querymethod", ConstDefine.QUERYMETHOD_Method);
-            writer.WriteEndObject();
-        }, 512);
+        return JsonConfig.WriteJsonBytes(
+            Parameters,
+            static (writer, parameters) =>
+            {
+                writer.WriteStartObject();
+                writer.WritePropertyName("parameters");
+                JsonSerializer.Serialize(writer, parameters, JsonConfig.Options);
+                writer.WriteString("beginmethod", ConstDefine.BEGINMETHOD_Method);
+                writer.WriteString("querymethod", ConstDefine.QUERYMETHOD_Method);
+                writer.WriteEndObject();
+            },
+            512);
     }
 }

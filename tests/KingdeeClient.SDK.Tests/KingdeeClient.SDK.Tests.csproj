@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\new\Kingdee.CDP.WebApi.SDK.csproj" />
+    <ProjectReference Include="..\..\new\KingdeeClient.SDK.csproj" />
   </ItemGroup>
 
 </Project>

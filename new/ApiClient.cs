@@ -17,9 +17,19 @@ public class ApiClient : IDisposable
     private const string AuthServiceName = "Kingdee.BOS.WebApi.ServicesStub.AuthService.";
 
     /// <summary>通过 IHttpClientFactory 创建传输层时默认使用的命名客户端名称。</summary>
-    public const string DefaultHttpClientName = "Kingdee.CDP.WebApi.SDK";
+    public const string DefaultHttpClientName = "KingdeeClient.SDK";
 
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+
+    private static readonly string[] ConfigKeys =
+    [
+        "X-KDApi-AppID",
+        "X-KDApi-AppSec",
+        "X-KDApi-UserName",
+        "X-KDApi-AcctID",
+        "X-KDApi-LCID",
+        "X-KDApi-OrgNum",
+    ];
 
     private readonly HttpTransport _transport;
     private readonly FailCallbackHandler? _defaultFailCallback;
@@ -125,17 +135,18 @@ public class ApiClient : IDisposable
 
     private static void LoadConfig(HttpTransport transport)
     {
-        string? appID = KingdeeConfig.Get("X-KDApi-AppID");
+        string?[] values = KingdeeConfig.GetMany(ConfigKeys);
+        string? appID = values[0];
         if (string.IsNullOrWhiteSpace(appID))
         {
             return;
         }
 
-        string? appSec = KingdeeConfig.Get("X-KDApi-AppSec");
-        string? userName = KingdeeConfig.Get("X-KDApi-UserName");
-        string? acctId = KingdeeConfig.Get("X-KDApi-AcctID");
-        string? lcid = KingdeeConfig.Get("X-KDApi-LCID");
-        string? orgNum = KingdeeConfig.Get("X-KDApi-OrgNum");
+        string? appSec = values[1];
+        string? userName = values[2];
+        string? acctId = values[3];
+        string? lcid = values[4];
+        string? orgNum = values[5];
 
         var errors = new StringBuilder();
         if (string.IsNullOrWhiteSpace(appSec))
@@ -334,16 +345,11 @@ public class ApiClient : IDisposable
         switch (type)
         {
             case InvokeMode.Query:
-                {
-                    ApiQueryServiceRequest request = CreateQueryRequest(serviceName, parameters);
-                    return ExecuteByQuery<T>(request, failcallback);
-                }
+                return ExecuteByQuery<T>(CreateQueryRequest(serviceName, parameters), failcallback);
             case InvokeMode.Syn:
-                {
-                    ApiRequest request = CreateRequest(serviceName, parameters);
-                    request.TimeoutMs = timeout * 1000;
-                    return Call<T>(request, failcallback);
-                }
+                ApiRequest request = CreateRequest(serviceName, parameters);
+                request.TimeoutMs = timeout * 1000;
+                return Call<T>(request, failcallback);
             default:
                 throw new Exception("No support yet,for InvokeMode:" + type);
         }
@@ -352,16 +358,34 @@ public class ApiClient : IDisposable
     /// <summary>同步发送请求并返回原始响应字符串。</summary>
     public string Call(ApiRequest request, FailCallbackHandler? failcallback = null)
     {
-        return SafeDo(() => _transport.Send(request), GetReallyFailCallback(failcallback))!;
+        try
+        {
+            return _transport.Send(request);
+        }
+        catch (ServiceException ex)
+        {
+            if (!HandleFailure(ex, failcallback))
+            {
+                throw;
+            }
+            return default!;
+        }
     }
 
     public T? Call<T>(ApiRequest request, FailCallbackHandler? failcallback = null)
     {
-        return SafeDo(() =>
+        try
         {
-            string text = _transport.Send(request);
-            return ParseResult<T>(text);
-        }, GetReallyFailCallback(failcallback));
+            return ParseResult<T>(_transport.Send(request));
+        }
+        catch (ServiceException ex)
+        {
+            if (!HandleFailure(ex, failcallback))
+            {
+                throw;
+            }
+            return default;
+        }
     }
 
     // ---------- 异步执行（Task） ----------
@@ -373,11 +397,19 @@ public class ApiClient : IDisposable
     {
         ApiRequest request = CreateRequest(servicename, parameters);
         request.TimeoutMs = timeout * 1000;
-        return await SafeDoAsync(async () =>
+        try
         {
             string text = await _transport.SendAsync(request, ct).ConfigureAwait(false);
             return ParseResult<T>(text);
-        }, GetReallyFailCallback(failcallback)).ConfigureAwait(false);
+        }
+        catch (ServiceException ex)
+        {
+            if (!HandleFailure(ex, failcallback))
+            {
+                throw;
+            }
+            return default;
+        }
     }
 
     public Task<T?> ExecuteJsonAsync<T>(string serviceName, object[]? parameters = null,
@@ -398,21 +430,26 @@ public class ApiClient : IDisposable
         }
     }
 
-    public Task<string?> CallAsync(ApiRequest request, FailCallbackHandler? failcallback = null, CancellationToken ct = default)
+    public async Task<string?> CallAsync(ApiRequest request, FailCallbackHandler? failcallback = null, CancellationToken ct = default)
     {
-        return SafeDoAsync(async () =>
+        try
         {
-            return (string?)await _transport.SendAsync(request, ct).ConfigureAwait(false);
-        }, GetReallyFailCallback(failcallback));
+            return await _transport.SendAsync(request, ct).ConfigureAwait(false);
+        }
+        catch (ServiceException ex)
+        {
+            if (!HandleFailure(ex, failcallback))
+            {
+                throw;
+            }
+            return default;
+        }
     }
 
-    public Task<T?> CallAsync<T>(ApiRequest request, CancellationToken ct = default)
+    public async Task<T?> CallAsync<T>(ApiRequest request, CancellationToken ct = default)
     {
-        return SafeDoAsync(async () =>
-        {
-            string text = await _transport.SendAsync(request, ct).ConfigureAwait(false);
-            return ParseResult<T>(text);
-        }, GetReallyFailCallback(null));
+        string text = await _transport.SendAsync(request, ct).ConfigureAwait(false);
+        return ParseResult<T>(text);
     }
 
     // ---------- 异步查询（InvokeMode.Query） ----------
@@ -432,46 +469,9 @@ public class ApiClient : IDisposable
 
     private T? ExecuteByQuery<T>(ApiQueryServiceRequest request, FailCallbackHandler? queryCallback = null)
     {
-        string queryServiceName = ResolveQueryServiceName(request.ServiceName);
-        try
-        {
-            string text = _transport.Send(request);
-            var response = JsonSerializer.Deserialize<QueryResponseInfo>(text, JsonConfig.Options)!;
-            if (response.Status != 2)
-            {
-                var pollRequest = new ApiServiceRequest(
-                    request.ServerUrl,
-                    async: false,
-                    request.Encoder,
-                    request.CookiesContainer,
-                    queryServiceName,
-                    [new QueryInfo { TaskId = response.TaskId }]);
-                response = InternalExecuteByQuery(pollRequest);
-            }
-
-            if (!response.IsFaulted)
-            {
-                return TryReadQueryResult<T>(response.Result);
-            }
-
-            if (response.FaultedException is not null)
-            {
-                queryCallback?.Invoke(response.FaultedException);
-            }
-        }
-        catch (Exception ex)
-        {
-            var serviceException = ex as ServiceException ?? new ServiceException(0, ex.Message, ex);
-            queryCallback?.Invoke(serviceException);
-        }
-        return default;
-    }
-
-    private QueryResponseInfo InternalExecuteByQuery(ApiServiceRequest request)
-    {
-        // 同步公开 API 必须阻塞等待，但内部复用统一异步实现（ConfigureAwait(false) 避免死锁），
+        // 同步公开 API 必须阻塞等待，但复用统一异步实现（ConfigureAwait(false) 避免死锁），
         // 轮询等待使用 Task.Delay 而非 Thread.Sleep。
-        return InternalExecuteByQueryAsync(request, CancellationToken.None).GetAwaiter().GetResult();
+        return ExecuteByQueryAsync<T>(request, queryCallback, CancellationToken.None).GetAwaiter().GetResult();
     }
 
     private async Task<QueryResponseInfo> InternalExecuteByQueryAsync(ApiServiceRequest request, CancellationToken ct)
@@ -501,7 +501,7 @@ public class ApiClient : IDisposable
         try
         {
             string text = await _transport.SendAsync(request, ct).ConfigureAwait(false);
-            var response = JsonSerializer.Deserialize<QueryResponseInfo>(text, JsonConfig.Options)!;
+            QueryResponseInfo response = JsonSerializer.Deserialize<QueryResponseInfo>(text, JsonConfig.Options)!;
             if (response.Status != 2)
             {
                 var pollRequest = new ApiServiceRequest(
@@ -511,7 +511,6 @@ public class ApiClient : IDisposable
                     request.CookiesContainer,
                     queryServiceName,
                     [new QueryInfo { TaskId = response.TaskId }]);
-
                 response = await InternalExecuteByQueryAsync(pollRequest, ct).ConfigureAwait(false);
             }
 
@@ -643,48 +642,15 @@ public class ApiClient : IDisposable
         return failcallback ?? _defaultFailCallback;
     }
 
-    private T? SafeDo<T>(Func<T?> action, FailCallbackHandler? failcallback)
+    private bool HandleFailure(ServiceException ex, FailCallbackHandler? failcallback)
     {
-        try
+        FailCallbackHandler? callback = GetReallyFailCallback(failcallback);
+        if (callback is null)
         {
-            return action();
+            return false;
         }
-        catch (ServiceException ex)
-        {
-            bool handled = false;
-            if (failcallback is not null)
-            {
-                failcallback(ex);
-                handled = ex.Handled;
-            }
-            if (!handled)
-            {
-                throw;
-            }
-        }
-        return default;
-    }
-
-    private async Task<T?> SafeDoAsync<T>(Func<Task<T?>> action, FailCallbackHandler? failcallback)
-    {
-        try
-        {
-            return await action().ConfigureAwait(false);
-        }
-        catch (ServiceException ex)
-        {
-            bool handled = false;
-            if (failcallback is not null)
-            {
-                failcallback(ex);
-                handled = ex.Handled;
-            }
-            if (!handled)
-            {
-                throw;
-            }
-        }
-        return default;
+        callback(ex);
+        return ex.Handled;
     }
 
     public void Dispose()

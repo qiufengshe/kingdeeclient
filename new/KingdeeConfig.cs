@@ -82,6 +82,33 @@ public static class KingdeeConfig
         }
     }
 
+    /// <summary>批量读取配置项，只检查一次配置文件状态，顺序与 keys 一致；不存在时为 null。</summary>
+    internal static string?[] GetMany(string[] keys)
+    {
+        var result = new string?[keys.Length];
+        if (keys.Length == 0)
+        {
+            return result;
+        }
+        lock (Sync)
+        {
+            Snapshot? snapshot = GetSnapshot();
+            if (snapshot is null)
+            {
+                return result;
+            }
+            for (int i = 0; i < keys.Length; i++)
+            {
+                string key = keys[i];
+                if (!string.IsNullOrEmpty(key) && snapshot.Values.TryGetValue(key, out string? value))
+                {
+                    result[i] = value;
+                }
+            }
+        }
+        return result;
+    }
+
     private static Snapshot? GetSnapshot()
     {
         string path = ResolvePath();

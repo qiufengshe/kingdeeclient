@@ -1,6 +1,3 @@
-using System.Collections.Generic;
-using System.Text.Json;
-
 namespace Kingdee.CDP.WebApi.SDK;
 
 public class AsyncResult<T>
@@ -43,28 +40,6 @@ public class AsyncResult<T>
         }
     }
 
-    internal AsyncResult<List<To>> ToList<To>()
-    {
-        var result = new AsyncResult<List<To>>
-        {
-            Successful = Successful,
-            Exception = Exception,
-        };
-        if (Successful)
-        {
-            if (typeof(T) == typeof(string))
-            {
-                string text = ReturnValue?.ToString() ?? "[]";
-                result.ReturnValue = JsonSerializer.Deserialize<List<To>>(text, JsonConfig.Options) ?? new List<To>();
-            }
-            else
-            {
-                result.ReturnValue = (List<To>)(object)ReturnValue!;
-            }
-        }
-        return result;
-    }
-
     internal AsyncResult<To> Cast<To>()
     {
         var result = new AsyncResult<To>
@@ -79,14 +54,7 @@ public class AsyncResult<T>
         if (typeof(T) == typeof(string))
         {
             string text = ReturnValue?.ToString() ?? string.Empty;
-            if (string.IsNullOrEmpty(text))
-            {
-                result.ReturnValue = default;
-            }
-            else
-            {
-                result.ReturnValue = JsonObject.Deserialize<To>(text);
-            }
+            result.ReturnValue = string.IsNullOrEmpty(text) ? default : JsonObject.Deserialize<To>(text);
         }
         else
         {

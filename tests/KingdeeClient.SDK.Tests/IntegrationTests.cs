@@ -92,7 +92,7 @@ public class IntegrationTests
     [Fact]
     public void DefaultClient_CanBeConstructed()
     {
-        using var api = new K3CloudApi("http://localhost:1/");
+        using var api = new KingdeeClient("http://localhost:1/");
         Assert.NotNull(api);
     }
 
@@ -140,7 +140,7 @@ public class IntegrationTests
         var handler = new FakeHandler((req, body, ct) => Task.FromResult(JsonResponse("{\"ok\":true}")));
         var factory = new StubHttpClientFactory(name => new HttpClient(handler, disposeHandler: false));
 
-        using var api = new K3CloudApi(factory);
+        using var api = new KingdeeClient(factory);
         Assert.Single(factory.Names);
         Assert.Equal(ApiClient.DefaultHttpClientName, factory.Names[0]);
         Assert.Equal("{\"ok\":true}", api.Save("BD_X", "{}"));
@@ -175,7 +175,7 @@ public class IntegrationTests
         """;
         using var _ = new TempConfigFile(json);
 
-        using (var api = new K3CloudApi())
+        using (var api = new KingdeeClient())
         {
             Assert.Equal("{\"ok\":true}", api.Execute<string>("Cfg.Svc", null));
         }
