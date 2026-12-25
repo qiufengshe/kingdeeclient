@@ -111,6 +111,45 @@ internal sealed class ObjectPrimitiveConverter : JsonConverter<object>
 
     public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
     {
+        switch (value)
+        {
+            case string s:
+                writer.WriteStringValue(s);
+                return;
+            case int i:
+                writer.WriteNumberValue(i);
+                return;
+            case long l:
+                writer.WriteNumberValue(l);
+                return;
+            case bool b:
+                writer.WriteBooleanValue(b);
+                return;
+            case double d:
+                writer.WriteNumberValue(d);
+                return;
+            case decimal m:
+                writer.WriteNumberValue(m);
+                return;
+            case float f:
+                writer.WriteNumberValue(f);
+                return;
+            case short sh:
+                writer.WriteNumberValue(sh);
+                return;
+            case byte by:
+                writer.WriteNumberValue(by);
+                return;
+            case DateTime dt:
+                writer.WriteStringValue(dt);
+                return;
+            case DateTimeOffset dto:
+                writer.WriteStringValue(dto);
+                return;
+            case JsonElement element:
+                element.WriteTo(writer);
+                return;
+        }
         var type = value.GetType();
         if (type == typeof(object))
         {

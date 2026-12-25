@@ -115,7 +115,7 @@ internal sealed class ProgressReporter
             string? text = await _client.CallAsync(request, null, ct).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(text))
             {
-                ProgressInfo[]? progress = JsonSerializer.Deserialize<ProgressInfo[]>(text!, JsonConfig.Options);
+                ProgressInfo[]? progress = JsonSerializer.Deserialize(text, KingdeeJsonContext.Default.ProgressInfoArray);
                 if (progress is { Length: > 0 })
                 {
                     _progressCallback(progress);

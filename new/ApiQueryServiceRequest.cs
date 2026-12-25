@@ -1,3 +1,4 @@
+using System;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -8,6 +9,12 @@ public class ApiQueryServiceRequest : ApiServiceRequest
 {
     public ApiQueryServiceRequest(string serverUrl, bool async, Encoding encoder, CookieContainer cookies, string servicename, object[]? parameters)
         : base(serverUrl, async, encoder, cookies, servicename, parameters)
+    {
+    }
+
+    internal ApiQueryServiceRequest(string serverUrl, bool async, Encoding encoder, CookieContainer cookies,
+                                    string servicename, object[]? parameters, Uri serviceUri)
+        : base(serverUrl, async, encoder, cookies, servicename, parameters, serviceUri)
     {
     }
 

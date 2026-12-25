@@ -9,7 +9,8 @@ namespace Kingdee.CDP.WebApi.SDK;
 
 public class ApiRequest : JsonObject
 {
-    private readonly Lock _abortLock = new();
+    private static readonly MediaTypeHeaderValue JsonContentType = new("application/json");
+
     private CancellationTokenSource? _abortTarget;
     private int _abortRequested;
 
@@ -64,7 +65,7 @@ public class ApiRequest : JsonObject
         Uri uri = ServiceUri;
         var message = new HttpRequestMessage(HttpMethod.Post, uri);
         var content = new ByteArrayContent(GetRequestBodyBytes());
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        content.Headers.ContentType = JsonContentType;
         message.Content = content;
         message.Headers.TryAddWithoutValidation("Accept-Charset", Encoder.HeaderName);
 
@@ -77,21 +78,12 @@ public class ApiRequest : JsonObject
 
     internal void AttachAbortTarget(CancellationTokenSource target)
     {
-        lock (_abortLock)
-        {
-            _abortTarget = target;
-        }
+        Interlocked.Exchange(ref _abortTarget, target);
     }
 
     internal void DetachAbortTarget(CancellationTokenSource target)
     {
-        lock (_abortLock)
-        {
-            if (ReferenceEquals(_abortTarget, target))
-            {
-                _abortTarget = null;
-            }
-        }
+        Interlocked.CompareExchange(ref _abortTarget, null, target);
     }
 
     internal bool AbortRequested => Volatile.Read(ref _abortRequested) != 0;
@@ -99,11 +91,7 @@ public class ApiRequest : JsonObject
     public void Abort()
     {
         Interlocked.Exchange(ref _abortRequested, 1);
-        CancellationTokenSource? target;
-        lock (_abortLock)
-        {
-            target = _abortTarget;
-        }
+        CancellationTokenSource? target = Volatile.Read(ref _abortTarget);
         if (target is null)
         {
             return;

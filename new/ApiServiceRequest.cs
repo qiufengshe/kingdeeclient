@@ -17,11 +17,18 @@ public class ApiServiceRequest : ApiRequest
     public override Uri ServiceUri => _serviceUri;
 
     public ApiServiceRequest(string serverUrl, bool async, Encoding encoder, CookieContainer cookies, string servicename, object[]? parameters)
+        : this(serverUrl, async, encoder, cookies, servicename, parameters,
+               new Uri(new Uri(serverUrl), async ? $"a\\{servicename}.common.kdsvc" : $"{servicename}.common.kdsvc"))
+    {
+    }
+
+    internal ApiServiceRequest(string serverUrl, bool async, Encoding encoder, CookieContainer cookies,
+                               string servicename, object[]? parameters, Uri serviceUri)
         : base(serverUrl, async, encoder, cookies)
     {
         ServiceName = servicename;
         Parameters = parameters is null ? [] : [with(capacity: parameters.Length), .. parameters];
-        _serviceUri = new Uri(new Uri(serverUrl), async ? $"a\\{servicename}.common.kdsvc" : $"{servicename}.common.kdsvc");
+        _serviceUri = serviceUri;
     }
 
     public override string ToJsonString()

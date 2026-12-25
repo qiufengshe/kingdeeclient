@@ -1,9 +1,10 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -52,10 +53,11 @@ internal sealed class HttpTransport : IDisposable
         private Uri? AddCookies(HttpRequestMessage request)
         {
             Uri? uri = request.RequestUri;
-            if (uri is null || _cookies.Count == 0)
+            if (uri is null)
             {
-                return uri;
+                return null;
             }
+            // 直接读取 Cookie 头，避免 CookieContainer.Count 再遍历一遍域名列表。
             string cookieHeader = _cookies.GetCookieHeader(uri);
             if (cookieHeader.Length != 0)
             {
@@ -66,7 +68,7 @@ internal sealed class HttpTransport : IDisposable
 
         private void StoreCookies(Uri? uri, HttpResponseMessage response)
         {
-            if (uri is null || !response.Headers.TryGetValues("Set-Cookie", out var setCookies))
+            if (uri is null || !response.Headers.NonValidated.TryGetValues("Set-Cookie", out HeaderStringValues setCookies))
             {
                 return;
             }
@@ -92,6 +94,8 @@ internal sealed class HttpTransport : IDisposable
             base.Dispose(disposing);
         }
     }
+
+    private static readonly SearchValues<char> ResponseErrorTrimChars = SearchValues.Create("response_error:");
 
     private readonly HttpClient _httpClient;
     private HeaderContainer? _auth;
@@ -215,7 +219,7 @@ internal sealed class HttpTransport : IDisposable
         {
             return;
         }
-        if (!response.Headers.TryGetValues(ConstDefine.KDSERVICE_SESSIONID, out var values))
+        if (!response.Headers.NonValidated.TryGetValues(ConstDefine.KDSERVICE_SESSIONID, out HeaderStringValues values))
         {
             return;
         }
@@ -327,9 +331,7 @@ internal sealed class HttpTransport : IDisposable
                 string text;
                 try
                 {
-                    using Stream stream = response.Content.ReadAsStream(cts.Token);
-                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096);
-                    text = reader.ReadToEnd();
+                    text = response.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException ex)
                 {
@@ -407,12 +409,14 @@ internal sealed class HttpTransport : IDisposable
     private static string ExtractErrorMessage(string responseText)
     {
         // 与官方 SDK 保持一致：TrimStart 字符集合包含前缀中的所有字符
-        string text = responseText.TrimStart("response_error:".ToCharArray());
-        if (string.IsNullOrEmpty(text))
+        ReadOnlySpan<char> text = responseText.AsSpan();
+        int start = text.IndexOfAnyExcept(ResponseErrorTrimChars);
+        ReadOnlySpan<char> trimmed = start < 0 ? ReadOnlySpan<char>.Empty : text.Slice(start);
+        if (trimmed.IsEmpty)
         {
             throw new ServiceException("返回的异常信息为空");
         }
-        return text.Replace("\"", string.Empty);
+        return trimmed.ToString().Replace("\"", string.Empty);
     }
 
     public void Dispose()

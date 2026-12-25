@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -35,6 +36,7 @@ public class ApiClient : IDisposable
     private readonly FailCallbackHandler? _defaultFailCallback;
     private readonly Encoding _encoder;
     private readonly CookieContainer _cookies;
+    private readonly ConcurrentDictionary<(string ServerUrl, string ServiceName, bool Async), Uri> _serviceUris = new();
     private string _serverUrl;
     private int _defaultTimeoutSeconds;
     private bool _disposed;
@@ -175,28 +177,48 @@ public class ApiClient : IDisposable
     public void InitClient(string acctID, string appID, string appSec, string userName,
                            int lcid = 2052, string? orgNum = null, string? serverUrl = null)
     {
-        if (!string.IsNullOrWhiteSpace(serverUrl))
+        if (!string.IsNullOrWhiteSpace(serverUrl) && !string.Equals(serverUrl, _serverUrl, StringComparison.Ordinal))
         {
             _serverUrl = serverUrl!;
+            _serviceUris.Clear();
         }
         _transport.InitAuthInfo(acctID, appID, appSec, userName, lcid, orgNum);
+    }
+
+    private Uri GetServiceUri(string serverUrl, string servicename, bool async)
+    {
+        var key = (serverUrl, servicename, async);
+        if (_serviceUris.TryGetValue(key, out Uri? uri))
+        {
+            return uri;
+        }
+        return _serviceUris.GetOrAdd(key, static (k, baseServerUrl) =>
+        {
+            string relative = k.Async
+                ? "a\\" + k.ServiceName + ".common.kdsvc"
+                : k.ServiceName + ".common.kdsvc";
+            return new Uri(new Uri(baseServerUrl), relative);
+        }, serverUrl);
     }
 
     // ---------- 请求工厂 ----------
 
     public ApiRequest CreateAsyncRequest(string servicename, object[]? parameters = null)
     {
-        return new ApiServiceRequest(_serverUrl, async: true, _encoder, _cookies, servicename, parameters);
+        Uri serviceUri = GetServiceUri(_serverUrl, servicename, async: true);
+        return new ApiServiceRequest(_serverUrl, async: true, _encoder, _cookies, servicename, parameters, serviceUri);
     }
 
     public ApiRequest CreateRequest(string servicename, object[]? parameters = null)
     {
-        return new ApiServiceRequest(_serverUrl, async: false, _encoder, _cookies, servicename, parameters);
+        Uri serviceUri = GetServiceUri(_serverUrl, servicename, async: false);
+        return new ApiServiceRequest(_serverUrl, async: false, _encoder, _cookies, servicename, parameters, serviceUri);
     }
 
     public ApiQueryServiceRequest CreateQueryRequest(string servicename, object[]? parameters = null)
     {
-        return new ApiQueryServiceRequest(_serverUrl, async: false, _encoder, _cookies, servicename, parameters);
+        Uri serviceUri = GetServiceUri(_serverUrl, servicename, async: false);
+        return new ApiQueryServiceRequest(_serverUrl, async: false, _encoder, _cookies, servicename, parameters, serviceUri);
     }
 
     public ApiRequest CreateProgressQuery(string reqId)
@@ -480,7 +502,7 @@ public class ApiClient : IDisposable
         while (true)
         {
             string text = await _transport.SendAsync(request, ct).ConfigureAwait(false);
-            QueryResponseInfo info = JsonSerializer.Deserialize<QueryResponseInfo>(text, JsonConfig.Options)!;
+            QueryResponseInfo info = JsonSerializer.Deserialize(text, KingdeeJsonContext.Default.QueryResponseInfo)!;
             if (info.Status == 2)
             {
                 return info;
@@ -501,7 +523,7 @@ public class ApiClient : IDisposable
         try
         {
             string text = await _transport.SendAsync(request, ct).ConfigureAwait(false);
-            QueryResponseInfo response = JsonSerializer.Deserialize<QueryResponseInfo>(text, JsonConfig.Options)!;
+            QueryResponseInfo response = JsonSerializer.Deserialize(text, KingdeeJsonContext.Default.QueryResponseInfo)!;
             if (response.Status != 2)
             {
                 var pollRequest = new ApiServiceRequest(
@@ -510,7 +532,8 @@ public class ApiClient : IDisposable
                     request.Encoder,
                     request.CookiesContainer,
                     queryServiceName,
-                    [new QueryInfo { TaskId = response.TaskId }]);
+                    [new QueryInfo { TaskId = response.TaskId }],
+                    GetServiceUri(request.ServerUrl, queryServiceName, async: false));
                 response = await InternalExecuteByQueryAsync(pollRequest, ct).ConfigureAwait(false);
             }
 

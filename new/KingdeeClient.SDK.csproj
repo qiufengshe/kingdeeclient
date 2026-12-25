@@ -16,6 +16,7 @@
     <Product>KingdeeClient.SDK</Product>
     <Description>Kingdee Cloud WebApi SDK (.NET 11, HttpClient based, async first).</Description>
     <EnableWriteXorExecute>false</EnableWriteXorExecute>
+    <Features>runtime-async=on</Features>
   </PropertyGroup>
 
   <ItemGroup>

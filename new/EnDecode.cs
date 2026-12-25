@@ -55,15 +55,12 @@ public static class EnDecode
     public static string HmacSHA256(string message, string secret, Encoding encoding, bool isHex = false)
     {
         secret ??= string.Empty;
-        int keyCount = encoding.GetByteCount(secret);
-        int messageCount = encoding.GetByteCount(message);
         Span<byte> hash = stackalloc byte[32];
-        if (keyCount <= HmacStackKeyLimit && messageCount <= HmacStackMessageLimit)
+        Span<byte> keyBuffer = stackalloc byte[HmacStackKeyLimit];
+        Span<byte> messageBuffer = stackalloc byte[HmacStackMessageLimit];
+        if (encoding.TryGetBytes(secret.AsSpan(), keyBuffer, out int keyCount)
+            && encoding.TryGetBytes(message.AsSpan(), messageBuffer, out int messageCount))
         {
-            Span<byte> keyBuffer = stackalloc byte[HmacStackKeyLimit];
-            Span<byte> messageBuffer = stackalloc byte[HmacStackMessageLimit];
-            encoding.GetBytes(secret, keyBuffer);
-            encoding.GetBytes(message, messageBuffer);
             HMACSHA256.HashData(keyBuffer[..keyCount], messageBuffer[..messageCount], hash);
         }
         else
@@ -78,13 +75,7 @@ public static class EnDecode
             if (encoding.CodePage is 65001 or 20127)
             {
                 Span<byte> hex = stackalloc byte[64];
-                ReadOnlySpan<byte> digits = "0123456789abcdef"u8;
-                for (int i = 0; i < 32; i++)
-                {
-                    byte b = hash[i];
-                    hex[i * 2] = digits[b >> 4];
-                    hex[(i * 2) + 1] = digits[b & 0x0F];
-                }
+                Convert.TryToHexStringLower(hash, hex, out _);
                 return Convert.ToBase64String(hex);
             }
             return Convert.ToBase64String(encoding.GetBytes(Convert.ToHexStringLower(hash)));
@@ -149,10 +140,46 @@ public static class EnDecode
         {
             return string.Empty;
         }
+        if (encoding.CodePage is 65001 or 20127)
+        {
+            const int StackBufferLength = 512;
+            Span<char> buffer = stackalloc char[StackBufferLength];
+            string?[] table = AsciiUrlEncoded;
+            int pos = 0;
+            for (int i = 0; i < str.Length; i++)
+            {
+                char value = str[i];
+                if (value >= 128)
+                {
+                    return EncodeSlow(str, encoding);
+                }
+                string? mapped = table[value];
+                int length = mapped is null ? 1 : mapped.Length;
+                if ((uint)(pos + length) > StackBufferLength)
+                {
+                    return EncodeSlow(str, encoding);
+                }
+                if (mapped is null)
+                {
+                    buffer[pos++] = value;
+                }
+                else
+                {
+                    mapped.AsSpan().CopyTo(buffer.Slice(pos));
+                    pos += length;
+                }
+            }
+            return new string(buffer.Slice(0, pos));
+        }
+        return EncodeSlow(str, encoding);
+    }
+
+    private static string EncodeSlow(string str, Encoding encoding)
+    {
         var builder = new StringBuilder(str.Length + 16);
         if (encoding.CodePage is 65001 or 20127)
         {
-            // ASCII / UTF-8 快速路径：查表输出，避免逐字符 HttpUtility 调用与临时字符串分配。
+            // ASCII / UTF-8 路径：查表输出，避免逐字符 HttpUtility 调用与临时字符串分配。
             for (int i = 0; i < str.Length; i++)
             {
                 char value = str[i];

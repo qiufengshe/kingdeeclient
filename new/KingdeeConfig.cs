@@ -111,14 +111,14 @@ public static class KingdeeConfig
 
     private static Snapshot? GetSnapshot()
     {
-        string path = ResolvePath();
-        var info = new FileInfo(path);
+        FileInfo info = ResolveFileInfo();
         if (!info.Exists)
         {
             _snapshot = null;
             return null;
         }
 
+        string path = info.FullName;
         DateTime lastWrite = info.LastWriteTimeUtc;
         long length = info.Length;
         Snapshot? current = _snapshot;
@@ -150,28 +150,24 @@ public static class KingdeeConfig
         return snapshot;
     }
 
-    private static string ResolvePath()
+    private static FileInfo ResolveFileInfo()
     {
         if (!string.IsNullOrWhiteSpace(_filePath))
         {
-            return _filePath!;
+            return new FileInfo(_filePath!);
         }
         string? env = Environment.GetEnvironmentVariable(PathEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(env))
         {
-            return env!;
+            return new FileInfo(env!);
         }
-        string baseDirPath = System.IO.Path.Combine(AppContext.BaseDirectory, DefaultFileName);
-        if (File.Exists(baseDirPath))
+        var baseInfo = new FileInfo(System.IO.Path.Combine(AppContext.BaseDirectory, DefaultFileName));
+        if (baseInfo.Exists)
         {
-            return baseDirPath;
+            return baseInfo;
         }
-        string currentDirPath = System.IO.Path.Combine(Directory.GetCurrentDirectory(), DefaultFileName);
-        if (File.Exists(currentDirPath))
-        {
-            return currentDirPath;
-        }
-        return baseDirPath;
+        var currentInfo = new FileInfo(System.IO.Path.Combine(Directory.GetCurrentDirectory(), DefaultFileName));
+        return currentInfo.Exists ? currentInfo : baseInfo;
     }
 
     private static Dictionary<string, string> Parse(string json, string path)
