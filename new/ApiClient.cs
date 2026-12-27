@@ -194,9 +194,7 @@ public class ApiClient : IDisposable
         }
         return _serviceUris.GetOrAdd(key, static (k, baseServerUrl) =>
         {
-            string relative = k.Async
-                ? "a\\" + k.ServiceName + ".common.kdsvc"
-                : k.ServiceName + ".common.kdsvc";
+            string relative = k.Async ? $"a\\{k.ServiceName}.common.kdsvc" : $"{k.ServiceName}.common.kdsvc";
             return new Uri(new Uri(baseServerUrl), relative);
         }, serverUrl);
     }
