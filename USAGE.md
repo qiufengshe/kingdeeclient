@@ -10,6 +10,7 @@
 - [快速开始](#快速开始)
 - [登录与认证](#登录与认证)
 - [执行请求](#执行请求)
+- [现代异步 API](#现代异步-api)
 - [查询示例](#查询示例)
 - [错误处理与取消](#错误处理与取消)
 - [IHttpClientFactory 与自定义 Handler](#ihttpclientfactory-与自定义-handler)
@@ -177,6 +178,72 @@ api.ExecuteAsync<string>(
     timeout: 0,
     reportInterval: 5);
 ```
+
+## 现代异步 API
+
+面向 .NET 11 新增的异步入口，与旧版 API 并存（旧方法签名和行为不变），统一使用 `Task`、`CancellationToken`、`TimeProvider`、`IProgress<T>` 与 `IAsyncEnumerable<T>`。
+
+```csharp
+using Kingdee.CDP.WebApi.SDK;
+using Kingdee.CDP.WebApi.SDK.DataEntify;
+
+// 1. 泛型调用（默认 Syn）：TimeSpan 超时 + 取消令牌
+List<List<object>>? result = await api.InvokeAsync<List<List<object>>>(
+    "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.ExecuteBillQuery",
+    new object[] { queryJson },
+    new ApiInvokeOptions { Timeout = TimeSpan.FromSeconds(30) },
+    ct: ct);
+
+// 2. 服务端异步查询（InvokeMode.Query）
+List<List<object>>? rows = await api.InvokeAsync<List<List<object>>>(
+    "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.ExecuteBillQuery",
+    new object[] { queryJson },
+    new ApiInvokeOptions { Mode = InvokeMode.Query, Timeout = TimeSpan.FromMinutes(5) },
+    ct: ct);
+
+// 3. 进度推送：IProgress<ProgressInfo[]>，请求结束会等待轮询停止
+var progress = new Progress<ProgressInfo[]>(items => Console.WriteLine(items[0].Percentage));
+string? raw = await api.InvokeAsync<string>(
+    "Some.Service",
+    new object[] { "p" },
+    new ApiInvokeOptions { ProgressReportInterval = TimeSpan.FromSeconds(1) },
+    progress,
+    ct);
+
+// 4. 查询状态流（IAsyncEnumerable<QueryStatus>）
+await foreach (QueryStatus status in api.ExecuteQueryStreamAsync(
+    "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.ExecuteBillQuery",
+    new object[] { queryJson },
+    TimeSpan.FromMilliseconds(500),
+    ct))
+{
+    Console.WriteLine($"Status={status.Status}, Completed={status.IsCompleted}");
+    if (status.IsCompleted)
+    {
+        // status.Result 为 JsonElement
+    }
+}
+
+// 5. 使用已构造的 ApiRequest 直接异步发送
+string raw2 = await api.SendAsync(api.CreateRequest("Some.Service", new object[] { "p" }), ct);
+var typed = await api.SendAsync<List<List<object>>>(api.CreateRequest("..."), ct);
+```
+
+`ApiInvokeOptions` 说明：
+
+| 属性 | 说明 | 默认值 |
+| --- | --- | --- |
+| `Mode` | `InvokeMode.Syn` / `InvokeMode.Query` | `Syn` |
+| `Timeout` | 总超时；`null` 读取 `X-KDApi-TimeOut`；`Timeout.InfiniteTimeSpan` 或小于等于零表示不限时 | `null` |
+| `ProgressReportInterval` | 进度轮询间隔（仅 Syn + `progress`） | 5 秒 |
+| `AutoGetLastProgress` | 完成后拉取一次最终进度 | `true` |
+| `TimeProvider` | 轮询延迟、超时与进度定时器的时间源 | `TimeProvider.System` |
+
+说明：
+
+- `InvokeMode.Query` 下不支持 `IProgress<ProgressInfo[]>`，传入 `progress` 会抛出 `ArgumentException`；
+- 新 API 内部使用 `IProgress<T>` 推送进度并在返回前等待后台轮询停止，不再使用 fire-and-forget 回调；
+- 非 async 包装方法直接返回内部 `Task`，配合 `<Features>runtime-async=on</Features>` 走零分配快路径。
 
 ## 查询示例
 
@@ -347,24 +414,30 @@ services.AddHttpClient(ApiClient.DefaultHttpClientName, client =>
 });
 // 也可为该命名客户端配置主处理器、代理、证书等
 
+// 推荐：在 DI 容器中注册为单例，整个进程只创建一次，避免每次请求重复构建客户端
+builder.Services.AddSingleton<KingdeeClient>(sp =>
+    new KingdeeClient(sp.GetRequiredService<IHttpClientFactory>())); // 默认命名客户端 "KingdeeClient.SDK"
+// 也可以传自定义地址和命名客户端：new KingdeeClient(factory, serverUrl, "my-named-client")
+
 // 使用工厂创建客户端（连接池/处理器由工厂管理）
 public class MyService
 {
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly KingdeeClient _api;
 
-    public MyService(IHttpClientFactory httpClientFactory)
+    public MyService(KingdeeClient api) // 或直接注入 IHttpClientFactory，手动懒创建单例
     {
-        _httpClientFactory = httpClientFactory;
+        _api = api;
     }
 
     public async Task QueryAsync()
     {
-        using var api = new KingdeeClient(_httpClientFactory); // 默认命名客户端 "KingdeeClient.SDK"
-        // using var api2 = new KingdeeClient(_httpClientFactory, serverUrl, "my-named-client");
-        string? raw = await api.BillQueryAsync("{\"FormId\":\"SAL_SaleOrder\",\"FieldKeys\":\"FBillNo\"}");
+        // 不要 using/Dispose 注入进来的单例，由容器统一释放
+        string? raw = await _api.BillQueryAsync("{\"FormId\":\"SAL_SaleOrder\",\"FieldKeys\":\"FBillNo\"}");
     }
 }
 ```
+
+单例复用说明：`KingdeeClient` 内部的请求对象、超时、取消令牌均按每次调用创建，`HttpClient`、CookieContainer、服务地址缓存与认证头可安全并发共享；配置/认证信息在单例首次创建时读取，修改 JSON 配置后需重启进程或重建实例。如存在按用户登录的会话状态（`LoginByAppSecretAsync` 等），不要放在全局单例上混用，应按会话隔离实例。
 
 工厂模式下 SDK 会设置 `Timeout = InfiniteTimeSpan` 并使用自身超时控制，仍会从 JSON 配置读取认证信息。
 
@@ -397,3 +470,10 @@ dotnet run --project examples/KingdeeQueryDemo
 1. 复制 `appsettings.example.json` 为 `appsettings.json` 并填写真实地址与认证信息；
 2. 修改示例中的单据标识 `FormId` 和字段 `FieldKeys`；
 3. 运行项目即可看到分页查询与 `InvokeMode.Query` 异步查询结果。
+
+ASP.NET Core 示例位于 `examples/KingdeeWebApiDemo/`，演示 `IHttpClientFactory` 注入、`AddScoped` 注册与 Minimal API 端点：
+
+```powershell
+# 复制配置并填写真实信息后运行（默认监听 http://localhost:5080）
+dotnet run --project examples/KingdeeWebApiDemo
+```

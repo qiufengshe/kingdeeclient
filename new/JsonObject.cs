@@ -12,7 +12,7 @@ public class JsonObject : IEnumerable<KeyValuePair<string, string>>
 {
     private StjJsonObject? _object;
 
-    private StjJsonObject Object => _object ??= new StjJsonObject();
+    private StjJsonObject Object => _object ??= [];
 
     private JsonObject(string json)
     {

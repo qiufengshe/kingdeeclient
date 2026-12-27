@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -23,7 +22,7 @@ public class JsonArray : IEnumerable<JsonObject>
 
     protected JsonArray()
     {
-        _array = new StjJsonArray();
+        _array = [];
     }
 
     public static JsonArray Parse(string json) => new(json);
@@ -49,7 +48,7 @@ public class JsonArray : IEnumerable<JsonObject>
         {
             if (item is null)
             {
-                yield return new JsonObject(new StjJsonObject());
+                yield return new JsonObject([]);
             }
             else if (item is StjJsonObject obj)
             {

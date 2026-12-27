@@ -11,7 +11,7 @@ using Kingdee.CDP.WebApi.SDK.DataEntify;
 
 namespace Kingdee.CDP.WebApi.SDK;
 
-public class ApiClient : IDisposable
+public partial class ApiClient : IDisposable
 {
     private const string X_KDApi_ServerUrl = "X-KDApi-ServerUrl";
     private const string X_KDApi_TimeOut = "X-KDApi-TimeOut";

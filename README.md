@@ -4,7 +4,7 @@
 
 - 客户端类：`KingdeeClient`（继承 `ApiClient`）
 - 使用文档：[USAGE.md](USAGE.md)
-- 示例项目：`examples/KingdeeQueryDemo`
+- 示例项目：`examples/KingdeeQueryDemo`（控制台）、`examples/KingdeeWebApiDemo`（ASP.NET Core）
 - 测试项目：`tests/KingdeeClient.SDK.Tests`
 
 ```csharp
